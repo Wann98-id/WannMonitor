@@ -1,7 +1,6 @@
 package com.wanmonitor
 
 import android.net.TrafficStats
-import android.content.Context
 
 data class NetworkCounters(
     val totalRxBytes: Long?,
