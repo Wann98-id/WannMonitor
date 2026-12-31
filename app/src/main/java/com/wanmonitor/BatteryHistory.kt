@@ -30,6 +30,13 @@ data class ChargingSessionEntity(
     val endBatteryPercent: Int?
 )
 
+@Entity(tableName = "cpu_samples")
+data class CpuSampleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val recordedAt: Long,
+    val usagePercent: Float
+)
+
 @Entity(tableName = "network_samples")
 data class NetworkSampleEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -61,6 +68,12 @@ interface BatteryHistoryDao {
     suspend fun getRecentSessions(): List<ChargingSessionEntity>
 
     @Insert
+    suspend fun insertCpuSample(sample: CpuSampleEntity)
+
+    @Query("SELECT * FROM cpu_samples ORDER BY recordedAt DESC LIMIT 120")
+    suspend fun getRecentCpuSamples(): List<CpuSampleEntity>
+
+    @Insert
     suspend fun insertNetworkSample(sample: NetworkSampleEntity)
 
     @Query("SELECT * FROM network_samples ORDER BY recordedAt DESC LIMIT 2")
@@ -71,8 +84,8 @@ interface BatteryHistoryDao {
 }
 
 @Database(
-    entities = [BatterySampleEntity::class, ChargingSessionEntity::class, NetworkSampleEntity::class],
-    version = 2,
+    entities = [BatterySampleEntity::class, ChargingSessionEntity::class, NetworkSampleEntity::class, CpuSampleEntity::class],
+    version = 3,
     exportSchema = false
 )
 abstract class WannMonitorDatabase : RoomDatabase() {
@@ -93,13 +106,23 @@ abstract class WannMonitorDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS cpu_samples (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "recordedAt INTEGER NOT NULL, usagePercent REAL NOT NULL)"
+                )
+            }
+        }
+
         fun getInstance(context: Context): WannMonitorDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     WannMonitorDatabase::class.java,
                     "wann_monitor.db"
-                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
             }
     }
 }
@@ -134,6 +157,13 @@ class BatteryHistoryRepository(context: Context) {
             dao.closeSession(openSession.id, recordedAt, percent)
         }
     }
+
+    suspend fun recordCpuUsage(usagePercent: Float, recordedAt: Long = System.currentTimeMillis()) {
+        if (!usagePercent.isFinite() || usagePercent !in 0f..100f) return
+        dao.insertCpuSample(CpuSampleEntity(recordedAt = recordedAt, usagePercent = usagePercent))
+    }
+
+    suspend fun recentCpuSamples(): List<CpuSampleEntity> = dao.getRecentCpuSamples()
 
     suspend fun recordNetwork(counters: NetworkCounters, recordedAt: Long = System.currentTimeMillis()) {
         dao.insertNetworkSample(
