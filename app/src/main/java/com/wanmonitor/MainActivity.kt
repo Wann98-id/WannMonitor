@@ -22,6 +22,8 @@ import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -123,6 +125,12 @@ private fun DashboardScreen(
     val deviceStats by produceState(initialValue = DeviceStatsReader.read(context), context) {
         while (true) {
             value = DeviceStatsReader.read(context)
+            delay(3_000)
+        }
+    }
+    val cpuUsage by produceState<Float?>(initialValue = null, context) {
+        while (true) {
+            value = withContext(Dispatchers.IO) { CpuStatsReader.readUsagePercent() }
             delay(3_000)
         }
     }
@@ -237,6 +245,14 @@ private fun DashboardScreen(
                         Icons.Default.Storage, palette, Modifier.weight(1f)
                     )
                 }
+            }
+            item {
+                MetricCard(
+                    "Penggunaan CPU",
+                    cpuUsage?.let { "%.1f%%".format(it) } ?: "Mengukur…",
+                    "Estimasi seluruh inti perangkat · diperbarui tiap 3 detik",
+                    Icons.Default.Memory, palette, Modifier.fillMaxWidth()
+                )
             }
             item {
                 Text("Pemantauan jaringan", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
