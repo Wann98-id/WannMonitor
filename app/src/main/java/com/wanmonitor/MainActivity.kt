@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,6 +25,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -280,6 +282,16 @@ private fun DashboardScreen(
                     }
                 }
             }
+            if (selectedTab == 1) {
+                item {
+                    Text("Riwayat penggunaan jaringan", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    NetworkHistoryChart(networkSamples, palette)
+                    Text(
+                        "Grafik menampilkan perubahan total data diterima + dikirim di antara sampel yang berurutan. Hingga 60 sampel terakhir disimpan; jarak waktu mengikuti kondisi aplikasi dan Android.",
+                        color = palette.muted, fontSize = 11.sp, lineHeight = 16.sp
+                    )
+                }
+            }
             if (selectedTab == 2) {
                 item {
                     Text("Riwayat pengisian daya", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
@@ -308,6 +320,67 @@ private fun DashboardScreen(
     }
     if (showThemePicker) {
         ThemePickerDialog(mode, palette, onModeChange) { showThemePicker = false }
+    }
+}
+
+@Composable
+private fun NetworkHistoryChart(samples: List<NetworkSampleEntity>, palette: Palette) {
+    val ordered = samples.sortedBy { it.recordedAt }
+    val intervals = ordered.zipWithNext().mapNotNull { (before, after) ->
+        val countersAvailable = before.totalRxBytes != null && before.totalTxBytes != null &&
+            after.totalRxBytes != null && after.totalTxBytes != null
+        if (!countersAvailable || after.totalRxBytes!! < before.totalRxBytes!! ||
+            after.totalTxBytes!! < before.totalTxBytes!!
+        ) null else {
+            (after.totalRxBytes - before.totalRxBytes) +
+                (after.totalTxBytes - before.totalTxBytes)
+        }
+    }
+    val maxBytes = (intervals.maxOrNull() ?: 0L).coerceAtLeast(1L)
+    Surface(
+        color = palette.surface,
+        shape = RoundedCornerShape(18.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, palette.outline)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Lalu lintas antar-sampel", color = palette.text, fontWeight = FontWeight.SemiBold)
+            Text(
+                if (intervals.isEmpty()) "Belum cukup data untuk membuat grafik."
+                else "Puncak interval: ${formatNetworkBytes(intervals.maxOrNull())}",
+                color = palette.muted, fontSize = 11.sp
+            )
+            Canvas(Modifier.fillMaxWidth().height(150.dp)) {
+                val chartHeight = size.height
+                val chartWidth = size.width
+                for (grid in 0..3) {
+                    val y = chartHeight * grid / 3f
+                    drawLine(
+                        color = palette.outline,
+                        start = Offset(0f, y),
+                        end = Offset(chartWidth, y),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                }
+                if (intervals.isNotEmpty()) {
+                    val slot = chartWidth / intervals.size
+                    val barWidth = (slot * 0.55f).coerceAtLeast(2.dp.toPx())
+                    intervals.forEachIndexed { index, bytes ->
+                        val barHeight = (bytes.toDouble() / maxBytes.toDouble()).toFloat() * (chartHeight - 8.dp.toPx())
+                        val x = slot * index + slot / 2f
+                        drawLine(
+                            color = palette.blue,
+                            start = Offset(x, chartHeight),
+                            end = Offset(x, chartHeight - barHeight),
+                            strokeWidth = barWidth
+                        )
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Lama", color = palette.muted, fontSize = 10.sp)
+                Text("Terbaru", color = palette.muted, fontSize = 10.sp)
+            }
+        }
     }
 }
 
