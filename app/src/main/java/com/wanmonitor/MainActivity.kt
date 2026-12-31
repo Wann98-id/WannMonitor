@@ -129,9 +129,28 @@ private fun DashboardScreen(
         }
     }
     val cpuUsage by produceState<Float?>(initialValue = null, context) {
+        val history = BatteryHistoryRepository(context)
+        var lastSavedAt = 0L
         while (true) {
-            value = withContext(Dispatchers.IO) { CpuStatsReader.readUsagePercent() }
+            val measured = withContext(Dispatchers.IO) { CpuStatsReader.readUsagePercent() }
+            value = measured
+            val now = System.currentTimeMillis()
+            if (measured != null && now - lastSavedAt >= 60_000L) {
+                withContext(Dispatchers.IO) { history.recordCpuUsage(measured, now) }
+                lastSavedAt = now
+            }
             delay(3_000)
+        }
+    }
+    val cpuSamples by produceState(
+        initialValue = emptyList<CpuSampleEntity>(),
+        context
+    ) {
+        val history = BatteryHistoryRepository(context)
+        value = withContext(Dispatchers.IO) { history.recentCpuSamples() }
+        while (true) {
+            delay(60_000)
+            value = withContext(Dispatchers.IO) { history.recentCpuSamples() }
         }
     }
     val chargingSessions by produceState(
@@ -318,6 +337,14 @@ private fun DashboardScreen(
                         color = palette.muted, fontSize = 11.sp, lineHeight = 16.sp
                     )
                 }
+                item {
+                    Text("Riwayat penggunaan CPU", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    CpuHistoryChart(cpuSamples, palette)
+                    Text(
+                        "Sampel CPU disimpan setiap sekitar 1 menit saat aplikasi terbuka. Grafik menunjukkan estimasi seluruh perangkat, bukan penggunaan per aplikasi.",
+                        color = palette.muted, fontSize = 11.sp, lineHeight = 16.sp
+                    )
+                }
             }
             if (selectedTab == 2) {
                 item {
@@ -355,6 +382,56 @@ private fun DashboardScreen(
     }
     if (showThemePicker) {
         ThemePickerDialog(mode, palette, onModeChange) { showThemePicker = false }
+    }
+}
+
+
+@Composable
+private fun CpuHistoryChart(samples: List<CpuSampleEntity>, palette: Palette) {
+    val points = samples.sortedBy { it.recordedAt }
+        .filter { it.usagePercent.isFinite() && it.usagePercent in 0f..100f }
+    val latest = points.lastOrNull()
+    Surface(
+        color = palette.surface,
+        shape = RoundedCornerShape(18.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, palette.outline)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                latest?.let { "CPU terbaru: %.1f%%".format(it.usagePercent) } ?: "Belum ada data CPU",
+                color = palette.text, fontWeight = FontWeight.SemiBold
+            )
+            Canvas(Modifier.fillMaxWidth().height(140.dp)) {
+                val chartHeight = size.height
+                val chartWidth = size.width
+                for (percent in listOf(0, 25, 50, 75, 100)) {
+                    val y = chartHeight - (percent / 100f * chartHeight)
+                    drawLine(
+                        color = palette.outline,
+                        start = Offset(0f, y),
+                        end = Offset(chartWidth, y),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                }
+                if (points.size >= 2) {
+                    val xStep = chartWidth / (points.size - 1).toFloat()
+                    val coordinates = points.mapIndexed { index, sample ->
+                        Offset(index * xStep, chartHeight - (sample.usagePercent / 100f * chartHeight))
+                    }
+                    coordinates.zipWithNext().forEach { (start, end) ->
+                        drawLine(color = palette.blue, start = start, end = end, strokeWidth = 2.5.dp.toPx())
+                    }
+                    coordinates.forEach { drawCircle(color = palette.gold, radius = 3.dp.toPx(), center = it) }
+                } else if (points.size == 1) {
+                    val y = chartHeight - (points.first().usagePercent / 100f * chartHeight)
+                    drawCircle(color = palette.gold, radius = 4.dp.toPx(), center = Offset(chartWidth / 2f, y))
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Lama", color = palette.muted, fontSize = 10.sp)
+                Text("Terbaru", color = palette.muted, fontSize = 10.sp)
+            }
+        }
     }
 }
 
