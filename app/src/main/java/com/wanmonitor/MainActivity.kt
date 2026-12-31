@@ -135,6 +135,18 @@ private fun DashboardScreen(
             delay(60_000)
         }
     }
+    val networkSamples by produceState(
+        initialValue = emptyList<NetworkSampleEntity>(),
+        context
+    ) {
+        val history = BatteryHistoryRepository(context)
+        value = history.latestNetworkSamples()
+        while (true) {
+            history.recordNetwork(NetworkStatsReader.read())
+            value = history.latestNetworkSamples()
+            delay(60_000)
+        }
+    }
     Scaffold(
         containerColor = palette.background,
         bottomBar = {
@@ -215,15 +227,56 @@ private fun DashboardScreen(
             }
             item {
                 Text("Pemantauan jaringan", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Surface(color = palette.surface, shape = RoundedCornerShape(20.dp), border = androidx.compose.foundation.BorderStroke(1.dp, palette.outline)) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.NetworkCheck, contentDescription = null, tint = palette.blue, modifier = Modifier.size(30.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Data seluler & Wi-Fi", color = palette.text, fontWeight = FontWeight.SemiBold)
-                            Text("Pengumpulan statistik akan diaktifkan pada tahap berikutnya.", color = palette.muted, fontSize = 12.sp)
+                val latestNetwork = networkSamples.getOrNull(0)
+                val previousNetwork = networkSamples.getOrNull(1)
+                val mobileTotal = latestNetwork?.let {
+                    (it.mobileRxBytes ?: 0L) + (it.mobileTxBytes ?: 0L)
+                }
+                val wifiTotal = latestNetwork?.let {
+                    val rx = if (it.totalRxBytes != null && it.mobileRxBytes != null) (it.totalRxBytes - it.mobileRxBytes).coerceAtLeast(0L) else null
+                    val tx = if (it.totalTxBytes != null && it.mobileTxBytes != null) (it.totalTxBytes - it.mobileTxBytes).coerceAtLeast(0L) else null
+                    if (rx != null && tx != null) rx + tx else null
+                }
+                val mobileDelta = if (latestNetwork != null && previousNetwork != null &&
+                    latestNetwork.mobileRxBytes != null && latestNetwork.mobileTxBytes != null &&
+                    previousNetwork.mobileRxBytes != null && previousNetwork.mobileTxBytes != null &&
+                    latestNetwork.mobileRxBytes >= previousNetwork.mobileRxBytes &&
+                    latestNetwork.mobileTxBytes >= previousNetwork.mobileTxBytes
+                ) (latestNetwork.mobileRxBytes - previousNetwork.mobileRxBytes) +
+                    (latestNetwork.mobileTxBytes - previousNetwork.mobileTxBytes) else null
+                val totalDelta = if (latestNetwork != null && previousNetwork != null &&
+                    latestNetwork.totalRxBytes != null && latestNetwork.totalTxBytes != null &&
+                    previousNetwork.totalRxBytes != null && previousNetwork.totalTxBytes != null &&
+                    latestNetwork.totalRxBytes >= previousNetwork.totalRxBytes &&
+                    latestNetwork.totalTxBytes >= previousNetwork.totalTxBytes
+                ) (latestNetwork.totalRxBytes - previousNetwork.totalRxBytes) +
+                    (latestNetwork.totalTxBytes - previousNetwork.totalTxBytes) else null
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MetricCard(
+                            "Seluler · sejak boot",
+                            if (latestNetwork == null) "—" else formatNetworkBytes(mobileTotal),
+                            "Terima + kirim",
+                            Icons.Default.NetworkCheck, palette, Modifier.weight(1f)
+                        )
+                        MetricCard(
+                            "Wi-Fi/lainnya · sejak boot",
+                            if (latestNetwork == null) "—" else formatNetworkBytes(wifiTotal),
+                            "Estimasi dari total dikurangi seluler",
+                            Icons.Default.NetworkCheck, palette, Modifier.weight(1f)
+                        )
+                    }
+                    Surface(color = palette.surface, shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, palette.outline)) {
+                        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text("Pemakaian sejak sampel sebelumnya", color = palette.text, fontWeight = FontWeight.SemiBold)
+                            Text("Seluler: ${formatNetworkBytes(mobileDelta)}", color = palette.muted, fontSize = 12.sp)
+                            Text("Total perangkat: ${formatNetworkBytes(totalDelta)}", color = palette.muted, fontSize = 12.sp)
+                            Text(
+                                if (latestNetwork == null) "Menunggu sampel jaringan pertama."
+                                else "Sampel: ${formatTimestamp(latestNetwork.recordedAt)}",
+                                color = palette.muted, fontSize = 10.sp
+                            )
                         }
-                        Text("›", color = palette.gold, fontSize = 28.sp)
                     }
                 }
             }
