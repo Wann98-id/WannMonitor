@@ -23,6 +23,7 @@ Implemented:
 - Mobile data receive/send totals and estimated Wi-Fi/other-interface totals shown in the dashboard
 - Network counter snapshots persisted in Room; database migration from version 1 to 2 preserves existing battery history
 - Difference between the two latest samples shown when counters are supported and have not reset
+- Penggunaan tab displays a bar chart of total receive + send traffic between consecutive network samples, based on up to 60 recent snapshots
 - Charging sessions opened/closed from observed charging-state changes
 - Riwayat tab displays recent charging sessions and battery percentages
 - GitHub Actions workflow for debug APK builds
@@ -43,7 +44,7 @@ Not implemented yet:
 - Per-app usage statistics and usage-access permission flow
 - Screen on/off and unlock history
 - CPU monitoring
-- Usage charts, home-screen widgets and notifications
+- Battery usage charts, home-screen widgets and notifications
 - Production-ready separate character illustrations, launcher icon and splash artwork
 
 ## Asset integration note
