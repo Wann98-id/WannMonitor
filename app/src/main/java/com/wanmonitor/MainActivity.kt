@@ -230,7 +230,7 @@ private fun DashboardScreen(
                 val latestNetwork = networkSamples.getOrNull(0)
                 val previousNetwork = networkSamples.getOrNull(1)
                 val mobileTotal = latestNetwork?.let {
-                    (it.mobileRxBytes ?: 0L) + (it.mobileTxBytes ?: 0L)
+                    if (it.mobileRxBytes != null && it.mobileTxBytes != null) it.mobileRxBytes + it.mobileTxBytes else null
                 }
                 val wifiTotal = latestNetwork?.let {
                     val rx = if (it.totalRxBytes != null && it.mobileRxBytes != null) (it.totalRxBytes - it.mobileRxBytes).coerceAtLeast(0L) else null
