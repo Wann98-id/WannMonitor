@@ -327,14 +327,13 @@ private fun DashboardScreen(
 private fun NetworkHistoryChart(samples: List<NetworkSampleEntity>, palette: Palette) {
     val ordered = samples.sortedBy { it.recordedAt }
     val intervals = ordered.zipWithNext().mapNotNull { (before, after) ->
-        val countersAvailable = before.totalRxBytes != null && before.totalTxBytes != null &&
-            after.totalRxBytes != null && after.totalTxBytes != null
-        if (!countersAvailable || after.totalRxBytes!! < before.totalRxBytes!! ||
-            after.totalTxBytes!! < before.totalTxBytes!!
-        ) null else {
-            (after.totalRxBytes - before.totalRxBytes) +
-                (after.totalTxBytes - before.totalTxBytes)
-        }
+        val beforeRx = before.totalRxBytes
+        val beforeTx = before.totalTxBytes
+        val afterRx = after.totalRxBytes
+        val afterTx = after.totalTxBytes
+        if (beforeRx == null || beforeTx == null || afterRx == null || afterTx == null ||
+            afterRx < beforeRx || afterTx < beforeTx
+        ) null else (afterRx - beforeRx) + (afterTx - beforeTx)
     }
     val maxBytes = (intervals.maxOrNull() ?: 0L).coerceAtLeast(1L)
     Surface(
