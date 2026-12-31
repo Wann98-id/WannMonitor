@@ -2,6 +2,11 @@ package com.wanmonitor
 
 import android.net.TrafficStats
 
+data class NetworkSpeed(
+    val downloadBytesPerSecond: Long?,
+    val uploadBytesPerSecond: Long?
+)
+
 data class NetworkCounters(
     val totalRxBytes: Long?,
     val totalTxBytes: Long?,
@@ -39,4 +44,17 @@ fun formatNetworkBytes(bytes: Long?): String {
     }
     return if (unit == 0) "${value.toLong()} ${units[unit]}"
     else "%.2f %s".format(java.util.Locale.getDefault(), value, units[unit])
+}
+
+
+fun formatNetworkRate(bytesPerSecond: Long): String {
+    val units = listOf("B/s", "KB/s", "MB/s", "GB/s")
+    var value = bytesPerSecond.coerceAtLeast(0L).toDouble()
+    var unit = 0
+    while (value >= 1024.0 && unit < units.lastIndex) {
+        value /= 1024.0
+        unit++
+    }
+    return if (unit == 0) "${value.toLong()} ${units[unit]}"
+    else "%.1f %s".format(java.util.Locale.getDefault(), value, units[unit])
 }
