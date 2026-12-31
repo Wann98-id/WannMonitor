@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -32,6 +33,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -624,9 +627,21 @@ private fun HeroCard(
     val brush = if (cultivator) Brush.linearGradient(listOf(Color(0xFF102C53), Color(0xFF10182B), Color(0xFF3A172A)))
         else Brush.linearGradient(listOf(palette.surfaceAlt, palette.surface))
     Box(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(brush).padding(20.dp)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(brush)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (cultivator) {
+            Image(
+                painter = painterResource(R.drawable.cultivator_portrait),
+                contentDescription = "Ilustrasi pendekar kultivator Wann Monitor",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+                alpha = 0.34f
+            )
+            Box(Modifier.matchParentSize().background(
+                Brush.horizontalGradient(listOf(Color(0xFF081020).copy(alpha = 0.58f), Color(0xFF081020).copy(alpha = 0.10f)))
+            ))
+        }
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(color = palette.gold.copy(alpha = 0.16f), shape = RoundedCornerShape(50)) {
                     Text(if (cultivator) "✦  XIANXIA EDITION" else "DEVICE MONITOR", color = palette.gold, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
