@@ -14,7 +14,7 @@ data class NetworkCounters(
 
 object NetworkStatsReader {
     private fun supported(value: Long): Long? =
-        value.takeIf { it != TrafficStats.UNSUPPORTED && it >= 0L }
+        value.takeIf { it != TrafficStats.UNSUPPORTED.toLong() && it >= 0L }
 
     fun read(): NetworkCounters {
         val totalRx = supported(TrafficStats.getTotalRxBytes())
