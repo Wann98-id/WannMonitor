@@ -26,6 +26,7 @@ Implemented:
 - Penggunaan tab displays a bar chart of total receive + send traffic between consecutive network samples, based on up to 60 recent snapshots
 - Charging sessions opened/closed from observed charging-state changes
 - Riwayat tab displays recent charging sessions and battery percentages
+- Riwayat tab displays a battery-level line chart based on up to 120 recent battery samples
 - GitHub Actions workflow for debug APK builds
 
 Limitations:
