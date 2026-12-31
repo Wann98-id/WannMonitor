@@ -137,6 +137,17 @@ private fun DashboardScreen(
             delay(60_000)
         }
     }
+    val batterySamples by produceState(
+        initialValue = emptyList<BatterySampleEntity>(),
+        context
+    ) {
+        val history = BatteryHistoryRepository(context)
+        value = history.recentSamples()
+        while (true) {
+            value = history.recentSamples()
+            delay(60_000)
+        }
+    }
     val networkSamples by produceState(
         initialValue = emptyList<NetworkSampleEntity>(),
         context
@@ -294,6 +305,14 @@ private fun DashboardScreen(
             }
             if (selectedTab == 2) {
                 item {
+                    Text("Grafik level baterai", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    BatteryHistoryChart(batterySamples, palette)
+                    Text(
+                        "Grafik berdasarkan sampel yang tersimpan saat aplikasi aktif atau pemantauan latar belakang berjalan. Maksimal 120 sampel terakhir.",
+                        color = palette.muted, fontSize = 11.sp, lineHeight = 16.sp
+                    )
+                }
+                item {
                     Text("Riwayat pengisian daya", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     if (chargingSessions.isEmpty()) {
                         Text("Belum ada sesi pengisian yang tercatat. Biarkan aplikasi terbuka agar pemantauan dapat merekam perubahan status daya.", color = palette.muted, fontSize = 12.sp, lineHeight = 18.sp)
@@ -320,6 +339,60 @@ private fun DashboardScreen(
     }
     if (showThemePicker) {
         ThemePickerDialog(mode, palette, onModeChange) { showThemePicker = false }
+    }
+}
+
+@Composable
+private fun BatteryHistoryChart(samples: List<BatterySampleEntity>, palette: Palette) {
+    val points = samples.sortedBy { it.recordedAt }
+        .filter { it.batteryPercent in 0..100 }
+    val latest = points.lastOrNull()
+    Surface(
+        color = palette.surface,
+        shape = RoundedCornerShape(18.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, palette.outline)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                latest?.let { "Level terbaru: ${it.batteryPercent}%" } ?: "Belum ada data baterai",
+                color = palette.text, fontWeight = FontWeight.SemiBold
+            )
+            Canvas(Modifier.fillMaxWidth().height(150.dp)) {
+                val chartHeight = size.height
+                val chartWidth = size.width
+                for (percent in listOf(0, 25, 50, 75, 100)) {
+                    val y = chartHeight - (percent / 100f * chartHeight)
+                    drawLine(
+                        color = palette.outline,
+                        start = Offset(0f, y),
+                        end = Offset(chartWidth, y),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                }
+                if (points.size >= 2) {
+                    val xStep = chartWidth / (points.size - 1).toFloat()
+                    val coordinates = points.mapIndexed { index, sample ->
+                        Offset(
+                            x = index * xStep,
+                            y = chartHeight - (sample.batteryPercent / 100f * chartHeight)
+                        )
+                    }
+                    coordinates.zipWithNext().forEach { (start, end) ->
+                        drawLine(color = palette.blue, start = start, end = end, strokeWidth = 2.5.dp.toPx())
+                    }
+                    coordinates.forEach { point ->
+                        drawCircle(color = palette.gold, radius = 3.dp.toPx(), center = point)
+                    }
+                } else if (points.size == 1) {
+                    val y = chartHeight - (points.first().batteryPercent / 100f * chartHeight)
+                    drawCircle(color = palette.gold, radius = 4.dp.toPx(), center = Offset(chartWidth / 2f, y))
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Lama", color = palette.muted, fontSize = 10.sp)
+                Text("Terbaru", color = palette.muted, fontSize = 10.sp)
+            }
+        }
     }
 }
 
