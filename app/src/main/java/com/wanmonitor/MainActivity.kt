@@ -1,6 +1,7 @@
 package com.wanmonitor
 
 import android.os.Bundle
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -187,6 +188,30 @@ private fun DashboardScreen(
             delay(60_000)
         }
     }
+    val networkSpeed by produceState(
+        initialValue = NetworkSpeed(null, null),
+        context
+    ) {
+        var previous = NetworkStatsReader.read()
+        var previousAt = System.currentTimeMillis()
+        while (true) {
+            delay(1_000)
+            val current = withContext(Dispatchers.IO) { NetworkStatsReader.read() }
+            val now = System.currentTimeMillis()
+            val elapsedSeconds = ((now - previousAt).coerceAtLeast(1L)) / 1_000.0
+            val download = if (previous.totalRxBytes != null && current.totalRxBytes != null &&
+                current.totalRxBytes >= previous.totalRxBytes) {
+                ((current.totalRxBytes - previous.totalRxBytes) / elapsedSeconds).toLong()
+            } else null
+            val upload = if (previous.totalTxBytes != null && current.totalTxBytes != null &&
+                current.totalTxBytes >= previous.totalTxBytes) {
+                ((current.totalTxBytes - previous.totalTxBytes) / elapsedSeconds).toLong()
+            } else null
+            value = NetworkSpeed(download, upload)
+            previous = current
+            previousAt = now
+        }
+    }
     Scaffold(
         containerColor = palette.background,
         bottomBar = {
@@ -328,6 +353,18 @@ private fun DashboardScreen(
                     }
                 }
             }
+            item {
+                Surface(color = palette.surface, shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, palette.outline)) {
+                    Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Kecepatan internet realtime", color = palette.text, fontWeight = FontWeight.SemiBold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            MetricCard("Download", networkSpeed.downloadBytesPerSecond?.let { formatNetworkRate(it) } ?: "—", "Kecepatan unduh", Icons.Default.NetworkCheck, palette, Modifier.weight(1f))
+                            MetricCard("Upload", networkSpeed.uploadBytesPerSecond?.let { formatNetworkRate(it) } ?: "—", "Kecepatan unggah", Icons.Default.NetworkCheck, palette, Modifier.weight(1f))
+                        }
+                        Text("Diperbarui tiap detik · berdasarkan penghitung trafik perangkat Android sejak boot.", color = palette.muted, fontSize = 10.sp)
+                    }
+                }
+            }
             if (selectedTab == 1) {
                 item {
                     Text("Riwayat penggunaan jaringan", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
@@ -350,10 +387,38 @@ private fun DashboardScreen(
                 item {
                     Text("Grafik level baterai", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     BatteryHistoryChart(batterySamples, palette)
+                    Surface(color = palette.surface, shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, palette.outline)) {
+                        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Estimasi waktu baterai tersisa", color = palette.text, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                estimateBatteryRemaining(batterySamples, deviceStats.batteryPercent, deviceStats.isCharging),
+                                color = palette.gold, fontSize = 22.sp, fontWeight = FontWeight.Bold
+                            )
+                            Text("Estimasi dihitung dari tren penurunan level baterai yang tersimpan. Akurasi bergantung pada jumlah dan jarak sampel.", color = palette.muted, fontSize = 10.sp)
+                        }
+                    }
                     Text(
                         "Grafik berdasarkan sampel yang tersimpan saat aplikasi aktif atau pemantauan latar belakang berjalan. Maksimal 120 sampel terakhir.",
                         color = palette.muted, fontSize = 11.sp, lineHeight = 16.sp
                     )
+                }
+                item {
+                    Text("Aplikasi yang menggunakan baterai", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Surface(color = palette.surface, shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, palette.outline)) {
+                        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Lihat peringkat konsumsi baterai aplikasi dari catatan resmi Android.", color = palette.muted, fontSize = 12.sp)
+                            Button(onClick = {
+                                try {
+                                    context.startActivity(Intent("android.intent.action.POWER_USAGE_SUMMARY"))
+                                } catch (_: Exception) {
+                                    context.startActivity(Intent(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS))
+                                }
+                            }) {
+                                Text("Buka penggunaan baterai Android")
+                            }
+                            Text("Android tidak menyediakan API publik untuk membaca angka konsumsi baterai setiap aplikasi secara langsung. Halaman sistem menampilkan data yang dihitung oleh Android.", color = palette.muted, fontSize = 10.sp)
+                        }
+                    }
                 }
                 item {
                     Text("Riwayat pengisian daya", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
@@ -603,6 +668,30 @@ private fun MetricCard(
             Text(subtitle, color = palette.muted, fontSize = 10.sp, lineHeight = 14.sp)
         }
     }
+}
+
+private fun estimateBatteryRemaining(
+    samples: List<BatterySampleEntity>,
+    currentPercent: Int?,
+    isCharging: Boolean?
+): String {
+    if (isCharging == true) return "Sedang mengisi daya"
+    if (currentPercent == null) return "Data baterai tidak tersedia"
+    val ordered = samples.sortedBy { it.recordedAt }
+    val lastChargingIndex = ordered.indexOfLast { it.isCharging }
+    val discharge = ordered.drop(lastChargingIndex + 1).filter { !it.isCharging }
+    if (discharge.size < 2) return "Mengumpulkan data pemakaian"
+    val first = discharge.first()
+    val last = discharge.last()
+    val elapsedMs = last.recordedAt - first.recordedAt
+    val percentDrop = first.batteryPercent - last.batteryPercent
+    if (elapsedMs < 5 * 60_000L || percentDrop <= 0) return "Belum cukup data untuk estimasi"
+    val percentPerHour = percentDrop / (elapsedMs / 3_600_000.0)
+    if (!percentPerHour.isFinite() || percentPerHour <= 0.0) return "Belum cukup data untuk estimasi"
+    val remainingMinutes = (currentPercent / percentPerHour * 60.0).toLong().coerceAtLeast(0L)
+    val hours = remainingMinutes / 60
+    val minutes = remainingMinutes % 60
+    return if (hours > 0) "± ${hours} jam ${minutes} menit" else "± ${minutes} menit"
 }
 
 private fun formatTimestamp(timestamp: Long): String {
