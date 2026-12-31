@@ -26,7 +26,7 @@ object CpuStatsReader {
             if (values.size < 4) return null
 
             val idle = values[3] + (values.getOrNull(4) ?: 0L)
-            val total = values.sum()
+            val total = values.take(8).sum()
             val current = Counters(total = total, idle = idle)
             val old = previous
             previous = current
