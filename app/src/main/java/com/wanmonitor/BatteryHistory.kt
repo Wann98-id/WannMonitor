@@ -9,6 +9,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Entity(tableName = "battery_samples")
 data class BatterySampleEntity(
@@ -26,6 +28,16 @@ data class ChargingSessionEntity(
     val endedAt: Long?,
     val startBatteryPercent: Int?,
     val endBatteryPercent: Int?
+)
+
+@Entity(tableName = "network_samples")
+data class NetworkSampleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val recordedAt: Long,
+    val totalRxBytes: Long?,
+    val totalTxBytes: Long?,
+    val mobileRxBytes: Long?,
+    val mobileTxBytes: Long?
 )
 
 @Dao
@@ -47,11 +59,20 @@ interface BatteryHistoryDao {
 
     @Query("SELECT * FROM charging_sessions ORDER BY startedAt DESC LIMIT 30")
     suspend fun getRecentSessions(): List<ChargingSessionEntity>
+
+    @Insert
+    suspend fun insertNetworkSample(sample: NetworkSampleEntity)
+
+    @Query("SELECT * FROM network_samples ORDER BY recordedAt DESC LIMIT 2")
+    suspend fun getLatestNetworkSamples(): List<NetworkSampleEntity>
+
+    @Query("SELECT * FROM network_samples ORDER BY recordedAt DESC LIMIT 60")
+    suspend fun getRecentNetworkSamples(): List<NetworkSampleEntity>
 }
 
 @Database(
-    entities = [BatterySampleEntity::class, ChargingSessionEntity::class],
-    version = 1,
+    entities = [BatterySampleEntity::class, ChargingSessionEntity::class, NetworkSampleEntity::class],
+    version = 2,
     exportSchema = false
 )
 abstract class WannMonitorDatabase : RoomDatabase() {
@@ -60,13 +81,25 @@ abstract class WannMonitorDatabase : RoomDatabase() {
     companion object {
         @Volatile private var INSTANCE: WannMonitorDatabase? = null
 
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS network_samples (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "recordedAt INTEGER NOT NULL, " +
+                        "totalRxBytes INTEGER, totalTxBytes INTEGER, " +
+                        "mobileRxBytes INTEGER, mobileTxBytes INTEGER)"
+                )
+            }
+        }
+
         fun getInstance(context: Context): WannMonitorDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     WannMonitorDatabase::class.java,
                     "wann_monitor.db"
-                ).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
             }
     }
 }
@@ -102,7 +135,23 @@ class BatteryHistoryRepository(context: Context) {
         }
     }
 
+    suspend fun recordNetwork(counters: NetworkCounters, recordedAt: Long = System.currentTimeMillis()) {
+        dao.insertNetworkSample(
+            NetworkSampleEntity(
+                recordedAt = recordedAt,
+                totalRxBytes = counters.totalRxBytes,
+                totalTxBytes = counters.totalTxBytes,
+                mobileRxBytes = counters.mobileRxBytes,
+                mobileTxBytes = counters.mobileTxBytes
+            )
+        )
+    }
+
     suspend fun recentSamples(): List<BatterySampleEntity> = dao.getRecentSamples()
 
     suspend fun recentSessions(): List<ChargingSessionEntity> = dao.getRecentSessions()
+
+    suspend fun latestNetworkSamples(): List<NetworkSampleEntity> = dao.getLatestNetworkSamples()
+
+    suspend fun recentNetworkSamples(): List<NetworkSampleEntity> = dao.getRecentNetworkSamples()
 }
