@@ -24,8 +24,9 @@ class BatterySnapshotWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         return try {
-            BatteryHistoryRepository(applicationContext)
-                .record(DeviceStatsReader.read(applicationContext))
+            val repository = BatteryHistoryRepository(applicationContext)
+            repository.record(DeviceStatsReader.read(applicationContext))
+            repository.recordNetwork(NetworkStatsReader.read())
             Result.success()
         } catch (_: Exception) {
             Result.retry()
