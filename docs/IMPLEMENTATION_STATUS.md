@@ -14,6 +14,7 @@ Implemented:
 - Battery temperature when the device exposes the sensor value
 - RAM used/total from ActivityManager.MemoryInfo
 - Data-partition storage used/total from StatFs
+- Live device-wide CPU usage estimate from aggregate /proc/stat counters, refreshed every 3 seconds while the dashboard is open
 - Room database with battery sample and charging session tables
 - Battery snapshots persisted locally every 60 seconds while the app is active
 - WorkManager periodic battery sampling while the app is not visible (15-minute minimum interval; Android may defer runs)
@@ -44,7 +45,7 @@ Not implemented yet:
 - Per-app network breakdown (device-wide TrafficStats does not provide per-app attribution)
 - Per-app usage statistics and usage-access permission flow
 - Screen on/off and unlock history
-- CPU monitoring
+- Per-process CPU attribution (the current CPU figure is device-wide)
 - Battery usage charts, home-screen widgets and notifications
 - Production-ready separate character illustrations, launcher icon and splash artwork
 
