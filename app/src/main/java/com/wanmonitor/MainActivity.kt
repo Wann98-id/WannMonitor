@@ -123,6 +123,17 @@ private fun DashboardScreen(
             delay(3_000)
         }
     }
+    val chargingSessions by produceState(
+        initialValue = emptyList<ChargingSessionEntity>(),
+        context
+    ) {
+        val history = BatteryHistoryRepository(context)
+        while (true) {
+            history.record(DeviceStatsReader.read(context))
+            value = history.recentSessions()
+            delay(60_000)
+        }
+    }
     Scaffold(
         containerColor = palette.background,
         bottomBar = {
@@ -215,9 +226,29 @@ private fun DashboardScreen(
                     }
                 }
             }
+            if (selectedTab == 2) {
+                item {
+                    Text("Riwayat pengisian daya", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    if (chargingSessions.isEmpty()) {
+                        Text("Belum ada sesi pengisian yang tercatat. Biarkan aplikasi terbuka agar pemantauan dapat merekam perubahan status daya.", color = palette.muted, fontSize = 12.sp, lineHeight = 18.sp)
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            chargingSessions.forEach { session ->
+                                Surface(color = palette.surface, shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, palette.outline)) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text(if (session.endedAt == null) "Sedang mengisi daya" else "Sesi pengisian selesai", color = palette.text, fontWeight = FontWeight.SemiBold)
+                                        Text("Mulai: " + formatTimestamp(session.startedAt) + " · Baterai " + (session.startBatteryPercent?.let { "$it%" } ?: "—"), color = palette.muted, fontSize = 11.sp)
+                                        Text(if (session.endedAt == null) "Belum selesai" else "Selesai: " + formatTimestamp(session.endedAt) + " · Baterai " + (session.endBatteryPercent?.let { "$it%" } ?: "—"), color = palette.muted, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             item {
                 Text("Catatan", color = palette.gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                Text("Baterai, suhu baterai, RAM, dan penyimpanan dibaca langsung dari API Android dan diperbarui berkala. Statistik jaringan, penggunaan aplikasi, serta riwayat masih dalam tahap pengembangan.", color = palette.muted, fontSize = 12.sp, lineHeight = 18.sp)
+                Text("Data baterai, RAM, dan penyimpanan dibaca dari Android. Riwayat tersimpan lokal. Untuk saat ini sesi pengisian direkam selama aplikasi berjalan; pemantauan latar belakang akan ditambahkan terpisah.", color = palette.muted, fontSize = 12.sp, lineHeight = 18.sp)
             }
         }
     }
@@ -280,6 +311,11 @@ private fun MetricCard(
             Text(subtitle, color = palette.muted, fontSize = 10.sp, lineHeight = 14.sp)
         }
     }
+}
+
+private fun formatTimestamp(timestamp: Long): String {
+    return java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", java.util.Locale.getDefault())
+        .format(java.util.Date(timestamp))
 }
 
 private fun formatBytes(bytes: Long): String {
