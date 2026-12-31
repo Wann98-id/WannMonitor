@@ -46,6 +46,7 @@ Not implemented yet:
 - Per-app usage statistics and usage-access permission flow
 - Screen on/off and unlock history
 - Per-process CPU attribution (the current CPU figure is device-wide)
+- CPU history background sampling while the app is closed (current CPU history sampling runs while the dashboard is open)
 - Battery usage charts, home-screen widgets and notifications
 - Production-ready separate character illustrations, launcher icon and splash artwork
 
