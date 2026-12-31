@@ -1,0 +1,292 @@
+package com.wanmonitor
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.DeviceHub
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.NetworkCheck
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Thermostat
+import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private enum class AppearanceMode(val label: String) {
+    CULTIVATOR("Cultivator"), DARK("Dark"), LIGHT("Light"), SYSTEM("System")
+}
+
+private data class Palette(
+    val background: Color,
+    val surface: Color,
+    val surfaceAlt: Color,
+    val text: Color,
+    val muted: Color,
+    val blue: Color,
+    val gold: Color,
+    val red: Color,
+    val outline: Color
+)
+
+private val darkPalette = Palette(
+    Color(0xFF081020), Color(0xFF111D32), Color(0xFF172640),
+    Color(0xFFF4F7FF), Color(0xFF9EACC5), Color(0xFF2D9CFF),
+    Color(0xFFFFD700), Color(0xFFE53935), Color(0xFF263A58)
+)
+private val lightPalette = Palette(
+    Color(0xFFF5F8FF), Color(0xFFFFFFFF), Color(0xFFDCEBFF),
+    Color(0xFF14213A), Color(0xFF63728B), Color(0xFF1676D2),
+    Color(0xFFAD7A00), Color(0xFFC62828), Color(0xFFD5E0F0)
+)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { WannMonitorApp() }
+    }
+}
+
+@Composable
+private fun WannMonitorApp() {
+    val context = LocalContext.current
+    var modeName by remember {
+        mutableStateOf(
+            context.getSharedPreferences("wann_monitor", 0)
+                .getString("appearance", AppearanceMode.CULTIVATOR.name)
+                ?: AppearanceMode.CULTIVATOR.name
+        )
+    }
+    val mode = AppearanceMode.values().firstOrNull { it.name == modeName } ?: AppearanceMode.CULTIVATOR
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val isDark = when (mode) {
+        AppearanceMode.LIGHT -> false
+        AppearanceMode.DARK, AppearanceMode.CULTIVATOR -> true
+        AppearanceMode.SYSTEM -> systemDark
+    }
+    val palette = if (isDark) darkPalette else lightPalette
+    MaterialTheme(
+        colorScheme = if (isDark) darkColorScheme(
+            primary = palette.blue, secondary = palette.gold,
+            background = palette.background, surface = palette.surface,
+            onBackground = palette.text, onSurface = palette.text
+        ) else lightColorScheme(
+            primary = palette.blue, secondary = palette.gold,
+            background = palette.background, surface = palette.surface,
+            onBackground = palette.text, onSurface = palette.text
+        )
+    ) {
+        DashboardScreen(
+            mode = mode,
+            palette = palette,
+            onModeChange = { selected ->
+                modeName = selected.name
+                context.getSharedPreferences("wann_monitor", 0).edit()
+                    .putString("appearance", selected.name).apply()
+            }
+        )
+    }
+}
+
+@Composable
+private fun DashboardScreen(
+    mode: AppearanceMode,
+    palette: Palette,
+    onModeChange: (AppearanceMode) -> Unit
+) {
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var showThemePicker by remember { mutableStateOf(false) }
+    val tabs = listOf("Beranda", "Penggunaan", "Riwayat", "Pengaturan")
+    Scaffold(
+        containerColor = palette.background,
+        bottomBar = {
+            NavigationBar(containerColor = palette.surface) {
+                val icons = listOf(Icons.Default.Widgets, Icons.Default.NetworkCheck, Icons.Default.BatteryChargingFull, Icons.Default.Settings)
+                tabs.forEachIndexed { index, title ->
+                    NavigationBarItem(
+                        selected = selectedTab == index,
+                        onClick = { selectedTab = index },
+                        icon = { Icon(icons[index], contentDescription = title) },
+                        label = { Text(title, fontSize = 10.sp) }
+                    )
+                }
+            }
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f)) {
+                        Text("WANN MONITOR", color = palette.gold, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                        Text(if (selectedTab == 0) "Ringkasan perangkat" else tabs[selectedTab], color = palette.text, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Surface(
+                        color = palette.surfaceAlt,
+                        shape = CircleShape,
+                        modifier = Modifier.size(46.dp).clickable { showThemePicker = true }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Settings, contentDescription = "Tema", tint = palette.gold)
+                        }
+                    }
+                }
+            }
+            item {
+                HeroCard(mode, palette, onThemeClick = { showThemePicker = true })
+            }
+            item {
+                Text("Kondisi perangkat", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MetricCard("Baterai", "86%", "Perkiraan level", Icons.Default.BatteryChargingFull, palette, Modifier.weight(1f))
+                    MetricCard("Suhu", "32°C", "Sensor perangkat", Icons.Default.Thermostat, palette, Modifier.weight(1f))
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MetricCard("RAM", "—", "Menunggu izin/data", Icons.Default.Memory, palette, Modifier.weight(1f))
+                    MetricCard("Penyimpanan", "—", "Kapasitas perangkat", Icons.Default.Storage, palette, Modifier.weight(1f))
+                }
+            }
+            item {
+                Text("Pemantauan jaringan", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Surface(color = palette.surface, shape = RoundedCornerShape(20.dp), border = androidx.compose.foundation.BorderStroke(1.dp, palette.outline)) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.NetworkCheck, contentDescription = null, tint = palette.blue, modifier = Modifier.size(30.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Data seluler & Wi-Fi", color = palette.text, fontWeight = FontWeight.SemiBold)
+                            Text("Pengumpulan statistik akan diaktifkan pada tahap berikutnya.", color = palette.muted, fontSize = 12.sp)
+                        }
+                        Text("›", color = palette.gold, fontSize = 28.sp)
+                    }
+                }
+            }
+            item {
+                Text("Catatan", color = palette.gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("Versi awal antarmuka. Angka yang belum terhubung ke API Android ditampilkan sebagai contoh atau tanda —, bukan data pengukuran nyata.", color = palette.muted, fontSize = 12.sp, lineHeight = 18.sp)
+            }
+        }
+    }
+    if (showThemePicker) {
+        ThemePickerDialog(mode, palette, onModeChange) { showThemePicker = false }
+    }
+}
+
+@Composable
+private fun HeroCard(
+    mode: AppearanceMode,
+    palette: Palette,
+    onThemeClick: () -> Unit
+) {
+    val cultivator = mode == AppearanceMode.CULTIVATOR
+    val brush = if (cultivator) Brush.linearGradient(listOf(Color(0xFF102C53), Color(0xFF10182B), Color(0xFF3A172A)))
+        else Brush.linearGradient(listOf(palette.surfaceAlt, palette.surface))
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(brush).padding(20.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(color = palette.gold.copy(alpha = 0.16f), shape = RoundedCornerShape(50)) {
+                    Text(if (cultivator) "✦  XIANXIA EDITION" else "DEVICE MONITOR", color = palette.gold, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                Icon(Icons.Default.DeviceHub, contentDescription = null, tint = palette.blue)
+            }
+            Text("Pantau. Pahami. Optimalkan.", color = palette.text, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text(
+                if (cultivator) "Energi perangkatmu, dalam keseimbangan." else "Semua ringkasan perangkat dalam satu tempat.",
+                color = palette.muted, fontSize = 13.sp
+            )
+            OutlinedButton(onClick = onThemeClick, border = androidx.compose.foundation.BorderStroke(1.dp, palette.gold), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)) {
+                Text("Tema: ${mode.label}", color = palette.gold, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetricCard(
+    title: String,
+    value: String,
+    subtitle: String,
+    icon: ImageVector,
+    palette: Palette,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        color = palette.surface,
+        shape = RoundedCornerShape(20.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, palette.outline)
+    ) {
+        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icon, contentDescription = null, tint = palette.blue, modifier = Modifier.size(23.dp))
+            Text(value, color = palette.text, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = palette.text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text(subtitle, color = palette.muted, fontSize = 10.sp, lineHeight = 14.sp)
+        }
+    }
+}
+
+@Composable
+private fun ThemePickerDialog(
+    current: AppearanceMode,
+    palette: Palette,
+    onModeChange: (AppearanceMode) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        title = { Text("Pilih tampilan", color = palette.text, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                AppearanceMode.values().forEach { option ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .clickable { onModeChange(option) }.padding(vertical = 10.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = current == option, onClick = { onModeChange(option) })
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text(option.label, color = palette.text, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                when (option) {
+                                    AppearanceMode.CULTIVATOR -> "Biru, emas, merah dan nuansa xianxia"
+                                    AppearanceMode.DARK -> "Gelap minimalis tanpa ilustrasi karakter"
+                                    AppearanceMode.LIGHT -> "Terang minimalis tanpa ilustrasi karakter"
+                                    AppearanceMode.SYSTEM -> "Mengikuti mode perangkat"
+                                },
+                                color = palette.muted, fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Selesai") } }
+    )
+}
