@@ -62,6 +62,7 @@ private val lightPalette = Palette(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        BatteryMonitoringScheduler.ensureScheduled(applicationContext)
         setContent { WannMonitorApp() }
     }
 }
@@ -248,7 +249,7 @@ private fun DashboardScreen(
             }
             item {
                 Text("Catatan", color = palette.gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                Text("Data baterai, RAM, dan penyimpanan dibaca dari Android. Riwayat tersimpan lokal. Untuk saat ini sesi pengisian direkam selama aplikasi berjalan; pemantauan latar belakang akan ditambahkan terpisah.", color = palette.muted, fontSize = 12.sp, lineHeight = 18.sp)
+                Text("Data baterai, RAM, dan penyimpanan dibaca dari Android. Riwayat tersimpan lokal. Saat aplikasi tidak dibuka, WorkManager mengambil sampel berkala (minimal 15 menit, dapat ditunda Android) dan receiver mencatat peristiwa sambung/lepas charger.", color = palette.muted, fontSize = 12.sp, lineHeight = 18.sp)
             }
         }
     }
