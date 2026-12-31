@@ -37,6 +37,28 @@ jobs:
       - name: Install Android platform
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
+      - name: Prepare Cultivator artwork from asset pack
+        run: |
+          python -m pip install --quiet pillow
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          from PIL import Image
+          import io
+
+          archive = Path("WannMonitor_Assets_v1.zip")
+          with ZipFile(archive) as assets:
+              board = Image.open(io.BytesIO(assets.read(
+                  "WannMonitor_Assets_v1/previews/asset_board_concept_02.png"
+              ))).convert("RGB")
+          # The portrait panel is the upper-left artwork on the supplied asset board.
+          portrait = board.crop((0, 0, 560, 430))
+          output = Path("app/src/main/res/drawable-nodpi/cultivator_portrait.webp")
+          output.parent.mkdir(parents=True, exist_ok=True)
+          portrait.save(output, "WEBP", quality=90, method=6)
+          print(f"Prepared {output} ({portrait.width}x{portrait.height})")
+          PY
+
       - name: Assemble debug APK
         run: gradle --no-daemon :app:assembleDebug
 
