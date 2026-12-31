@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -115,6 +116,13 @@ private fun DashboardScreen(
     var selectedTab by remember { mutableIntStateOf(0) }
     var showThemePicker by remember { mutableStateOf(false) }
     val tabs = listOf("Beranda", "Penggunaan", "Riwayat", "Pengaturan")
+    val context = LocalContext.current
+    val deviceStats by produceState(initialValue = DeviceStatsReader.read(context), context) {
+        while (true) {
+            value = DeviceStatsReader.read(context)
+            delay(3_000)
+        }
+    }
     Scaffold(
         containerColor = palette.background,
         bottomBar = {
@@ -159,14 +167,38 @@ private fun DashboardScreen(
             item {
                 Text("Kondisi perangkat", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MetricCard("Baterai", "86%", "Perkiraan level", Icons.Default.BatteryChargingFull, palette, Modifier.weight(1f))
-                    MetricCard("Suhu", "32°C", "Sensor perangkat", Icons.Default.Thermostat, palette, Modifier.weight(1f))
+                    MetricCard(
+                        "Baterai",
+                        deviceStats.batteryPercent?.let { "$it%" } ?: "—",
+                        when (deviceStats.isCharging) {
+                            true -> "Sedang mengisi daya"
+                            false -> "Tidak mengisi daya"
+                            null -> "Status tidak tersedia"
+                        },
+                        Icons.Default.BatteryChargingFull, palette, Modifier.weight(1f)
+                    )
+                    MetricCard(
+                        "Suhu baterai",
+                        deviceStats.batteryTemperatureC?.let { "%.1f°C".format(it) } ?: "—",
+                        "Dari sensor baterai",
+                        Icons.Default.Thermostat, palette, Modifier.weight(1f)
+                    )
                 }
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MetricCard("RAM", "—", "Menunggu izin/data", Icons.Default.Memory, palette, Modifier.weight(1f))
-                    MetricCard("Penyimpanan", "—", "Kapasitas perangkat", Icons.Default.Storage, palette, Modifier.weight(1f))
+                    MetricCard(
+                        "RAM",
+                        deviceStats.ramUsedBytes?.let { formatBytes(it) } ?: "—",
+                        deviceStats.ramTotalBytes?.let { "dari ${formatBytes(it)}" } ?: "Data tidak tersedia",
+                        Icons.Default.Memory, palette, Modifier.weight(1f)
+                    )
+                    MetricCard(
+                        "Penyimpanan",
+                        deviceStats.storageUsedBytes?.let { formatBytes(it) } ?: "—",
+                        deviceStats.storageTotalBytes?.let { "dari ${formatBytes(it)}" } ?: "Data tidak tersedia",
+                        Icons.Default.Storage, palette, Modifier.weight(1f)
+                    )
                 }
             }
             item {
@@ -185,7 +217,7 @@ private fun DashboardScreen(
             }
             item {
                 Text("Catatan", color = palette.gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                Text("Versi awal antarmuka. Angka yang belum terhubung ke API Android ditampilkan sebagai contoh atau tanda —, bukan data pengukuran nyata.", color = palette.muted, fontSize = 12.sp, lineHeight = 18.sp)
+                Text("Baterai, suhu baterai, RAM, dan penyimpanan dibaca langsung dari API Android dan diperbarui berkala. Statistik jaringan, penggunaan aplikasi, serta riwayat masih dalam tahap pengembangan.", color = palette.muted, fontSize = 12.sp, lineHeight = 18.sp)
             }
         }
     }
@@ -248,6 +280,12 @@ private fun MetricCard(
             Text(subtitle, color = palette.muted, fontSize = 10.sp, lineHeight = 14.sp)
         }
     }
+}
+
+private fun formatBytes(bytes: Long): String {
+    val gib = bytes / (1024.0 * 1024.0 * 1024.0)
+    return if (gib >= 1.0) "%.1f GB".format(gib)
+    else "%.0f MB".format(bytes / (1024.0 * 1024.0))
 }
 
 @Composable
